@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fuel stops for a US road trip</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+  :root {
+    --sign: #00664b; --sign-dark: #004c38; --road: #2d3236; --quiet: #59626a;
+    --page: #ffffff; --line: #d5dbd8; --caution: #ffcf33;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 400 16px/1.45 Overpass, "Helvetica Neue", Arial, sans-serif;
+         color: var(--road); background: var(--page); }
+  main { display: grid; grid-template-columns: 400px 1fr; height: 100vh; height: 100dvh; }
+  .panel { overflow-y: auto; padding: 20px; }
+  #map { height: 100%; background: #dfe6e2; }
+  h1 { font-size: 20px; line-height: 1.25; margin: 0 0 16px; font-weight: 800; }
+
+  form { display: grid; gap: 12px; }
+  label { display: grid; gap: 4px; font-weight: 600; font-size: 15px; }
+  input[type=text] { font: inherit; font-weight: 400; padding: 9px 10px; color: inherit;
+         border: 1px solid #8b959b; border-radius: 4px; width: 100%; background: #fff; }
+  .check { display: flex; gap: 8px; align-items: center; font-weight: 400; }
+  button { font: inherit; font-weight: 800; padding: 10px 14px; border: 0; border-radius: 4px;
+           color: #fff; background: var(--road); cursor: pointer; }
+  button:hover { background: #14181b; }
+  button:disabled { opacity: .6; cursor: progress; }
+  :focus-visible { outline: 3px solid #1a73e8; outline-offset: 2px; }
+
+  /* The total is set like an interstate guide sign. */
+  .sign { margin: 20px 0 0; padding: 4px; background: var(--sign); border-radius: 12px; color: #fff; }
+  .sign > div { border: 2px solid #fff; border-radius: 9px; padding: 14px 16px 12px; }
+  .sign .total { font-size: 46px; line-height: 1; font-weight: 800; margin: 0 0 8px; }
+  .sign p { margin: 0; font-weight: 600; }
+  .note { margin: 12px 0 0; padding: 10px 12px; background: var(--caution); border-radius: 4px; color: #1d1d1d; }
+  .compare { margin: 12px 0 0; color: var(--quiet); font-size: 15px; }
+
+  .stops { list-style: none; margin: 20px 0 0; padding: 0; }
+  .stops li { display: grid; grid-template-columns: 62px 1fr; }
+  .mile { text-align: right; padding: 0 14px 0 0; font-weight: 800; line-height: 1.2; }
+  .mile small { display: block; font-weight: 400; color: var(--quiet); }
+  .stop { border-left: 4px solid var(--road); padding: 0 0 20px 14px; }
+  .stop button { all: unset; display: block; cursor: pointer; font-weight: 800; line-height: 1.25; }
+  .stop button:hover { text-decoration: underline; }
+  .stop button:focus-visible { outline: 3px solid #1a73e8; outline-offset: 2px; }
+  .stop p { margin: 2px 0 0; font-size: 15px; }
+  .stop .where { color: var(--quiet); }
+  .end .stop { border-left-color: transparent; font-weight: 800; padding-bottom: 0; }
+
+  .price { position: absolute; transform: translate(-50%, calc(-100% - 7px)); white-space: nowrap;
+           background: var(--sign); color: #fff; border: 2px solid #fff; border-radius: 6px;
+           padding: 4px 7px 2px; font: 800 14px/1.1 Overpass, Arial, sans-serif;
+           box-shadow: 0 1px 4px rgba(0,0,0,.45); }
+  .price::after { content: ""; position: absolute; left: 50%; top: 100%; margin-left: -6px;
+           border: 6px solid transparent; border-top-color: var(--sign); border-bottom: 0; }
+  .leaflet-container { font: 400 14px/1.4 Overpass, Arial, sans-serif; }
+  [hidden] { display: none !important; }
+
+  @media (max-width: 800px) {
+    main { display: flex; flex-direction: column; height: auto; }
+    .panel { display: contents; }
+    .panel > * { margin-left: 16px; margin-right: 16px; }
+    h1 { margin-top: 16px; }
+    #map { order: 1; height: 55vh; margin-top: 20px; }
+    #result { order: 2; padding-bottom: 24px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="panel">
+    <h1>Plan fuel stops for a US road trip</h1>
+    <form id="form">
+      <label>Start <input type="text" name="start" required maxlength="200" placeholder="New York, NY"></label>
+      <label>Finish <input type="text" name="finish" required maxlength="200" placeholder="Los Angeles, CA"></label>
+      <label class="check"><input type="checkbox" name="full"> Leave with a full tank that is already paid for</label>
+      <button id="go">Plan fuel stops</button>
+    </form>
+    <div id="result" aria-live="polite"></div>
+  </div>
+  <div id="map" role="application" aria-label="Route map"></div>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+"use strict";
+const API = "{% url 'route' %}";
+const form = document.getElementById("form"), go = document.getElementById("go");
+const result = document.getElementById("result");
+const map = L.map("map", { zoomSnap: 0.5 }).setView([39.5, -98.5], 4);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 18,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, routing by <a href="https://project-osrm.org">OSRM</a>',
+}).addTo(map);
+const layer = L.layerGroup().addTo(map);
+
+const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const number = (value) => value.toLocaleString("en-US", { maximumFractionDigits: 0 });
+
+// Text only ever enters the page through textContent, never as HTML.
+function el(tag, className, ...children) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  node.append(...children);
+  return node;
+}
+
+function draw(trip) {
+  const { summary, fuel_stops: stops } = trip;
+  const count = stops.length === 1 ? "1 fuel stop" : `${stops.length} fuel stops`;
+  const total = el("p", "total", money.format(summary.total_fuel_cost));
+  const about = el("p", "", `${number(summary.distance_miles)} miles, ${count}, ${summary.total_gallons_bought.toFixed(1)} gallons`);
+  result.replaceChildren(el("div", "sign", el("div", "", total, about)));
+  if (summary.estimated_detour_miles > 0) {
+    result.append(el("p", "note", `Fuel includes about ${summary.estimated_detour_miles.toFixed(1)} miles of station detours.`));
+  }
+  if (stops.length) {
+    const saved = summary.cost_at_average_station_price - summary.total_fuel_cost;
+    if (saved > 0) result.append(el("p", "compare", `${money.format(saved)} less than buying the same fuel at the average price along this route.`));
+  } else {
+    result.append(el("p", "compare", "The full tank covers this trip, so there is nothing to buy on the way."));
+  }
+  for (const text of trip.warnings) result.append(el("p", "note", text));
+
+  layer.clearLayers();
+  const line = trip.route_geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+  L.polyline(line, { color: "#fff", weight: 8, opacity: .9 }).addTo(layer);
+  const road = L.polyline(line, { color: "#2d3236", weight: 4 }).addTo(layer);
+  for (const [place, at] of [[trip.start, line[0]], [trip.finish, line.at(-1)]]) {
+    L.circleMarker(at, { radius: 7, color: "#2d3236", weight: 3, fillColor: "#fff", fillOpacity: 1 })
+      .bindTooltip(place.name).addTo(layer);
+  }
+
+  const list = el("ol", "stops");
+  for (const stop of stops) {
+    const pump = `${stop.gallons_bought.toFixed(1)} gallons at $${stop.price_per_gallon.toFixed(3)}, ${money.format(stop.cost)}`;
+    const where = `${stop.address}, ${stop.city}, ${stop.state}`;
+    const marker = L.marker([stop.lat, stop.lng], {
+      icon: L.divIcon({ className: "", iconSize: [0, 0], html: el("div", "price", `$${stop.price_per_gallon.toFixed(2)}`) }),
+      title: stop.name,
+    }).bindPopup(el("div", "", el("strong", "", stop.name), el("div", "", where), el("div", "", pump)), { offset: [0, -24] }).addTo(layer);
+    const button = el("button", "", stop.name);
+    button.type = "button";
+    button.addEventListener("click", () => { map.setView(marker.getLatLng(), 9); marker.openPopup(); });
+    list.append(el("li", "",
+      el("div", "mile", el("small", "", "Mile"), number(stop.route_mile)),
+      el("div", "stop", button, el("p", "where", where), el("p", "", pump))));
+  }
+  list.append(el("li", "end",
+    el("div", "mile", el("small", "", "Mile"), number(summary.distance_miles)),
+    el("div", "stop", trip.finish.name)));
+  result.append(list);
+  map.fitBounds(road.getBounds(), { paddingTopLeft: [40, 60], paddingBottomRight: [40, 30] });
+}
+
+async function plan(query, updateAddress) {
+  go.disabled = true;
+  go.textContent = "Planning…";
+  try {
+    const response = await fetch(`${API}?${query}`);
+    const body = await response.json();
+    if (response.ok) {
+      draw(body);
+      if (updateAddress) history.replaceState(null, "", `?${query}`);
+    } else {
+      layer.clearLayers();
+      const fields = Object.entries(body.error.fields || {}).map(([name, text]) => `${name}: ${text}`);
+      result.replaceChildren(el("p", "note", body.error.code === "invalid" ? fields.join(" ") : body.error.message));
+    }
+  } catch {
+    result.replaceChildren(el("p", "note", "The server did not answer. Check that it is running, then try again."));
+  } finally {
+    go.disabled = false;
+    go.textContent = "Plan fuel stops";
+  }
+}
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const query = new URLSearchParams({ start: form.start.value, finish: form.finish.value });
+  if (form.full.checked) query.set("start_fuel_gallons", "50");
+  plan(query, true);
+});
+
+// Opened from the API's map_url: run that trip straight away.
+const opened = new URLSearchParams(location.search);
+if (opened.get("start") && opened.get("finish")) {
+  form.start.value = opened.get("start");
+  form.finish.value = opened.get("finish");
+  form.full.checked = Number(opened.get("start_fuel_gallons")) >= 50;
+  plan(opened, false);
+}
+</script>
+</body>
+</html>
