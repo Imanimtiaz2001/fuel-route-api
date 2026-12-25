@@ -1,0 +1,39 @@
+{
+ "code": "Ok",
+ "routes": [
+  {
+   "geometry": "}qnwFdfubMqxeAfboGtfPpc`GmfOrmfCjlWra}@y`o@~uaHppNdtzHelXzo^mn\\`z{EroFxiqCqgm@|ytCukFjwcFicXtvnAbEhgqF`bc@pneBtig@`mjL}_O|lqGskc@xxq@_aLfbnM|dg@deeEi[n}gG|yr@xqo@xz@toq@fqnAdjbCol@jc`Ix~\\j}vBenFhg}Ba}lAzhpEel@fyaE~zdAbtpFdb}ArqtBll`@xdgExvnAvfvBowLtypA`sr@hvgBmah@`qgB|ld@|b_FbpmAt}|AqkU`qpBnny@fmcBujJdksChcm@lujFqoa@pj{AfycAlqpAvX~l~@hisAp{@ph`FfodE|co@bkzCxmcB|ffC|gsCtv`AvyqBbyyHba~C~j}At`B|agC",
+   "legs": [
+    {
+     "steps": [],
+     "weight": 179119.7,
+     "summary": "",
+     "duration": 179119.7,
+     "distance": 4496835.5
+    }
+   ],
+   "weight_name": "routability",
+   "weight": 179119.7,
+   "duration": 179119.7,
+   "distance": 4496835.5
+  }
+ ],
+ "waypoints": [
+  {
+   "distance": 78.52333229,
+   "name": "",
+   "location": [
+    -74.005625,
+    40.712153
+   ]
+  },
+  {
+   "distance": 19.54038325,
+   "name": "West 1st Street",
+   "location": [
+    -118.243564,
+    34.052335
+   ]
+  }
+ ]
+}
